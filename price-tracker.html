@@ -607,8 +607,8 @@
                 <button class="api-key-save" id="apiKeySave">Save</button>
             </div>
             <p class="api-key-hint" id="apiKeyHint">
-                Using <span>demo key</span> for ADI stock (limited).<br>
-                Get a free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>
+                ADI data via <span>Yahoo Finance</span> (no key needed).<br>
+                Optionally bring your <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">Alpha Vantage key</a> as fallback.
             </p>
         </div>
 
@@ -617,7 +617,7 @@
             Auto-refreshes every <span id="refreshLabel">60s</span> &nbsp;|&nbsp;
             Click <span>Refresh Now</span> for instant update &nbsp;|&nbsp;
             Bitcoin via <span>CoinGecko</span> &nbsp;|&nbsp;
-            ADI via <span>Alpha Vantage</span>
+            ADI via <span>Yahoo Finance</span>
         </p>
     </div>
 
@@ -681,9 +681,9 @@
                     localStorage.setItem('priceTrackerApiKey', apiKey);
                 } catch (_) {}
                 if (apiKey) {
-                    apiKeyHint.innerHTML = 'Using your <span>Alpha Vantage API key</span>.';
+                    apiKeyHint.innerHTML = 'Using your <span>Alpha Vantage key</span> as fallback.';
                 } else {
-                    apiKeyHint.innerHTML = 'Using <span>demo key</span> for ADI stock (limited).<br>Get a free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>';
+                    apiKeyHint.innerHTML = 'ADI data via <span>Yahoo Finance</span> (no key needed).<br>Optionally bring your <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">Alpha Vantage key</a> as fallback.';
                 }
             }
 
@@ -723,21 +723,55 @@
                 }
             }
 
+            // Primary: Yahoo Finance (free, no API key needed)
+            // Fallback: Alpha Vantage (if user provides their own key)
             async function fetchADI() {
-                const key = apiKey || 'demo';
+                // ── Try Yahoo Finance first (no key required) ──
                 try {
-                    const resp = await fetch(
-                        `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=ADI&apikey=${key}`
+                    const yahooResp = await fetch(
+                        'https://query1.finance.yahoo.com/v8/finance/chart/ADI?interval=1d&range=1d'
                     );
-                    if (!resp.ok) throw new Error(`Alpha Vantage: ${resp.status}`);
-                    const data = await resp.json();
+                    if (!yahooResp.ok) throw new Error(`Yahoo: ${yahooResp.status}`);
+                    const yahooData = await yahooResp.json();
 
-                    // Check for rate limit / error (AV uses Note, Information, or Error Message)
-                    if (data.Note || data.Information || data['Error Message']) {
-                        throw new Error(data.Note || data.Information || data['Error Message']);
+                    const result = yahooData?.chart?.result?.[0];
+                    if (!result) throw new Error('No chart data from Yahoo');
+
+                    const meta = result.meta;
+                    const price = meta.regularMarketPrice;
+                    if (price == null) throw new Error('No regularMarketPrice in Yahoo response');
+                    const prevClose = meta.previousClose || meta.chartPreviousClose;
+                    const change = prevClose ? price - prevClose : 0;
+                    const changePercent = prevClose ? ((change / prevClose) * 100).toFixed(2) + '%' : '0.00%';
+
+                    return {
+                        price: price,
+                        change: change,
+                        changePercent: changePercent,
+                        open: prevClose,
+                        high: meta.regularMarketDayHigh,
+                        low: meta.regularMarketDayLow,
+                        volume: meta.regularMarketVolume || 0
+                    };
+                } catch (yahooErr) {
+                    console.warn('Yahoo Finance fetch failed, trying Alpha Vantage fallback:', yahooErr.message);
+                }
+
+                // ── Fallback: Alpha Vantage (only if user has provided their own key) ──
+                if (!apiKey) return null;
+
+                try {
+                    const avResp = await fetch(
+                        `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=ADI&apikey=${apiKey}`
+                    );
+                    if (!avResp.ok) throw new Error(`Alpha Vantage: ${avResp.status}`);
+                    const avData = await avResp.json();
+
+                    if (avData.Note || avData.Information || avData['Error Message']) {
+                        throw new Error(avData.Note || avData.Information || avData['Error Message']);
                     }
 
-                    const quote = data['Global Quote'];
+                    const quote = avData['Global Quote'];
                     if (!quote || !quote['05. price']) {
                         throw new Error('No quote data returned');
                     }
@@ -751,8 +785,8 @@
                         low: parseFloat(quote['04. low']),
                         volume: parseInt(quote['06. volume']) || 0
                     };
-                } catch (err) {
-                    console.error('ADI fetch error:', err);
+                } catch (avErr) {
+                    console.error('ADI Alpha Vantage fallback error:', avErr);
                     return null;
                 }
             }
@@ -1010,8 +1044,8 @@
                 if (adiData) {
                     updateADIUI(adiData);
                 } else {
-                    const keyLabel = apiKey ? 'your API key' : 'demo key';
-                    errors.push(`ADI: Failed to fetch (using ${keyLabel}). The API may be rate-limited.`);
+                    const keyLabel = apiKey ? ' (Yahoo + Alpha Vantage both failed)' : ' (Yahoo Finance may be temporarily unavailable)';
+                    errors.push(`ADI: Failed to fetch${keyLabel}. Try again later.`);
                 }
 
                 if (errors.length > 0) {
