@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Price Tracker — BTC & ADI</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #0f0f1a;
+            font-family: 'Courier New', 'Consolas', monospace;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Animated background grid */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background:
+                linear-gradient(rgba(0, 255, 100, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 100, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .app-wrapper {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 28px;
+            width: 100%;
+            max-width: 700px;
+            padding: 20px;
+        }
+
+        /* ─── Header ─────────────────────────────── */
+        .app-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .title {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #00ff64;
+            text-shadow: 0 0 20px rgba(0, 255, 100, 0.4), 0 0 40px rgba(0, 255, 100, 0.15);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 0.7rem;
+            color: #555;
+            letter-spacing: 1px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #00ff64;
+            box-shadow: 0 0 8px rgba(0, 255, 100, 0.5);
+            animation: statusPulse 2s ease-in-out infinite;
+        }
+
+        .status-dot.error {
+            background: #ff4444;
+            box-shadow: 0 0 8px rgba(255, 68, 68, 0.5);
+        }
+
+        .status-dot.loading {
+            background: #ffd700;
+            box-shadow: 0 0 8px rgba(255, 215, 0, 0.5);
+        }
+
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .last-updated {
+            color: #444;
+            font-size: 0.65rem;
+        }
+
+        /* ─── Ticker Cards ───────────────────────── */
+        .cards-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            width: 100%;
+        }
+
+        .ticker-card {
+            position: relative;
+            border: 2px solid rgba(0, 255, 100, 0.15);
+            border-radius: 12px;
+            background: #12121f;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            transition: all 0.3s ease;
+            overflow: hidden;
+        }
+
+        .ticker-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 10px;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+        }
+
+        .ticker-card.price-up::before {
+            background: radial-gradient(ellipse at top right, rgba(0, 255, 100, 0.04), transparent 60%);
+            opacity: 1;
+        }
+
+        .ticker-card.price-down::before {
+            background: radial-gradient(ellipse at top right, rgba(255, 68, 68, 0.04), transparent 60%);
+            opacity: 1;
+        }
+
+        .ticker-card.price-up {
+            border-color: rgba(0, 255, 100, 0.35);
+            box-shadow: 0 0 25px rgba(0, 255, 100, 0.06);
+        }
+
+        .ticker-card.price-down {
+            border-color: rgba(255, 68, 68, 0.35);
+            box-shadow: 0 0 25px rgba(255, 68, 68, 0.06);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .asset-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .icon-btc {
+            background: rgba(247, 147, 26, 0.15);
+            color: #f7931a;
+            border: 1px solid rgba(247, 147, 26, 0.3);
+        }
+
+        .icon-adi {
+            background: rgba(0, 119, 255, 0.15);
+            color: #0077ff;
+            border: 1px solid rgba(0, 119, 255, 0.3);
+        }
+
+        .card-symbol {
+            font-size: 0.8rem;
+            color: #555;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .price-section {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .price-main {
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: #fff;
+            letter-spacing: 1px;
+            transition: color 0.5s ease;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .price-main.flash-up {
+            animation: flashGreen 0.8s ease;
+        }
+
+        .price-main.flash-down {
+            animation: flashRed 0.8s ease;
+        }
+
+        @keyframes flashGreen {
+            0% { color: #00ff64; text-shadow: 0 0 20px rgba(0, 255, 100, 0.5); }
+            100% { color: #fff; text-shadow: none; }
+        }
+
+        @keyframes flashRed {
+            0% { color: #ff4444; text-shadow: 0 0 20px rgba(255, 68, 68, 0.5); }
+            100% { color: #fff; text-shadow: none; }
+        }
+
+        .price-change {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .change-up {
+            color: #00ff64;
+        }
+
+        .change-down {
+            color: #ff4444;
+        }
+
+        .change-neutral {
+            color: #666;
+        }
+
+        .change-arrow {
+            font-size: 1rem;
+        }
+
+        .card-details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 0.65rem;
+            color: #444;
+            letter-spacing: 1px;
+        }
+
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .detail-label {
+            color: #333;
+            text-transform: uppercase;
+            font-size: 0.6rem;
+        }
+
+        .detail-value {
+            color: #666;
+            font-weight: bold;
+            font-size: 0.7rem;
+        }
+
+        /* ─── Mini Chart ─────────────────────────── */
+        .mini-chart-container {
+            width: 100%;
+            height: 50px;
+            position: relative;
+            opacity: 0.4;
+            transition: opacity 0.3s ease;
+        }
+
+        .mini-chart-container:hover {
+            opacity: 0.8;
+        }
+
+        .mini-chart {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ─── Controls ──────────────────────────── */
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            font-family: inherit;
+            font-size: 0.8rem;
+            padding: 10px 24px;
+            border: 1px solid rgba(0, 255, 100, 0.3);
+            background: rgba(0, 255, 100, 0.05);
+            color: #00ff64;
+            border-radius: 6px;
+            cursor: pointer;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: all 0.2s ease;
+        }
+
+        button:hover {
+            background: rgba(0, 255, 100, 0.12);
+            border-color: rgba(0, 255, 100, 0.5);
+            box-shadow: 0 0 15px rgba(0, 255, 100, 0.1);
+            transform: translateY(-1px);
+        }
+
+        button:active {
+            transform: translateY(0);
+            background: rgba(0, 255, 100, 0.18);
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+            border-color: rgba(0, 255, 100, 0.1);
+        }
+
+        .refresh-selector {
+            display: flex;
+            gap: 0;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .refresh-btn {
+            padding: 8px 14px;
+            font-size: 0.7rem;
+            border: none;
+            border-radius: 0;
+            background: rgba(255, 255, 255, 0.03);
+            color: #666;
+            cursor: pointer;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: all 0.2s ease;
+        }
+
+        .refresh-btn.active {
+            background: rgba(0, 255, 100, 0.1);
+            color: #00ff64;
+        }
+
+        .refresh-btn:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.06);
+            color: #aaa;
+        }
+
+        /* ─── API Key Input ─────────────────────── */
+        .api-key-section {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .api-key-toggle {
+            font-size: 0.65rem;
+            color: #444;
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: color 0.2s ease;
+            background: none;
+            border: none;
+            font-family: inherit;
+            text-transform: uppercase;
+            padding: 4px 8px;
+        }
+
+        .api-key-toggle:hover {
+            color: #888;
+        }
+
+        .api-key-input-group {
+            display: none;
+            gap: 8px;
+            align-items: center;
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .api-key-input-group.visible {
+            display: flex;
+        }
+
+        .api-key-input {
+            flex: 1;
+            font-family: inherit;
+            font-size: 0.75rem;
+            padding: 8px 12px;
+            border: 1px solid rgba(0, 255, 100, 0.2);
+            background: rgba(255, 255, 255, 0.03);
+            color: #ccc;
+            border-radius: 6px;
+            letter-spacing: 1px;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .api-key-input:focus {
+            border-color: rgba(0, 255, 100, 0.5);
+        }
+
+        .api-key-input::placeholder {
+            color: #333;
+        }
+
+        .api-key-save {
+            padding: 8px 16px;
+            font-size: 0.7rem;
+            white-space: nowrap;
+        }
+
+        .api-key-hint {
+            font-size: 0.6rem;
+            color: #333;
+            letter-spacing: 1px;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        .api-key-hint a {
+            color: #00ff64;
+            text-decoration: none;
+            opacity: 0.7;
+        }
+
+        .api-key-hint a:hover {
+            opacity: 1;
+        }
+
+        /* ─── Error banner ──────────────────────── */
+        .error-banner {
+            width: 100%;
+            padding: 10px 16px;
+            border-radius: 8px;
+            background: rgba(255, 68, 68, 0.06);
+            border: 1px solid rgba(255, 68, 68, 0.2);
+            color: #ff6666;
+            font-size: 0.7rem;
+            letter-spacing: 1px;
+            text-align: center;
+            display: none;
+        }
+
+        .error-banner.visible {
+            display: block;
+        }
+
+        /* ─── Pulse ring on refresh ─────────────── */
+        .refresh-ring {
+            position: absolute;
+            inset: -4px;
+            border-radius: 16px;
+            border: 2px solid rgba(0, 255, 100, 0.4);
+            opacity: 0;
+            pointer-events: none;
+            animation: ringPulse 1s ease-out forwards;
+        }
+
+        @keyframes ringPulse {
+            0% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(1.03); }
+        }
+
+        /* ─── Instructions ─────────────────────── */
+        .instructions {
+            color: #333;
+            font-size: 0.65rem;
+            text-align: center;
+            letter-spacing: 1px;
+            line-height: 1.6;
+        }
+
+        .instructions span {
+            color: #00ff64;
+            opacity: 0.7;
+        }
+
+        /* ─── Mobile ───────────────────────────── */
+        @media (max-width: 600px) {
+            .cards-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+
+            .title {
+                font-size: 1.4rem;
+            }
+
+            .price-main {
+                font-size: 1.8rem;
+            }
+
+            .ticker-card {
+                padding: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-wrapper">
+        <!-- Header -->
+        <div class="app-header">
+            <h1 class="title">Price Tracker</h1>
+            <div class="status-bar">
+                <div class="status-dot" id="statusDot" title="Connection status"></div>
+                <span class="last-updated" id="lastUpdated">—</span>
+            </div>
+        </div>
+
+        <!-- Error banner -->
+        <div class="error-banner" id="errorBanner"></div>
+
+        <!-- Ticker Cards -->
+        <div class="cards-grid" id="cardsGrid">
+            <!-- Bitcoin Card -->
+            <div class="ticker-card" id="cardBTC">
+                <div class="card-header">
+                    <div class="asset-icon icon-btc">₿</div>
+                    <span class="card-symbol">BTC / USD</span>
+                </div>
+                <div class="price-section">
+                    <span class="price-main" id="priceBTC">—</span>
+                    <span class="price-change change-neutral" id="changeBTC">—</span>
+                </div>
+                <div class="card-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Market Cap</span>
+                        <span class="detail-value" id="mcapBTC">—</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">24h Open</span>
+                        <span class="detail-value" id="openBTC">—</span>
+                    </div>
+                </div>
+                <div class="mini-chart-container">
+                    <canvas class="mini-chart" id="chartBTC"></canvas>
+                </div>
+            </div>
+
+            <!-- ADI Card -->
+            <div class="ticker-card" id="cardADI">
+                <div class="card-header">
+                    <div class="asset-icon icon-adi">A</div>
+                    <span class="card-symbol">ADI (NASDAQ)</span>
+                </div>
+                <div class="price-section">
+                    <span class="price-main" id="priceADI">—</span>
+                    <span class="price-change change-neutral" id="changeADI">—</span>
+                </div>
+                <div class="card-details">
+                    <div class="detail-item">
+                        <span class="detail-label">Volume</span>
+                        <span class="detail-value" id="volADI">—</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Day Range</span>
+                        <span class="detail-value" id="rangeADI">—</span>
+                    </div>
+                </div>
+                <div class="mini-chart-container">
+                    <canvas class="mini-chart" id="chartADI"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <button id="refreshBtn">⟳ Refresh Now</button>
+            <div class="refresh-selector" id="refreshSelector">
+                <button class="refresh-btn" data-interval="15">15s</button>
+                <button class="refresh-btn" data-interval="30">30s</button>
+                <button class="refresh-btn active" data-interval="60">60s</button>
+                <button class="refresh-btn" data-interval="0">Off</button>
+            </div>
+        </div>
+
+        <!-- API Key Section -->
+        <div class="api-key-section">
+            <button class="api-key-toggle" id="apiKeyToggle">⚙ API Key Settings</button>
+            <div class="api-key-input-group" id="apiKeyGroup">
+                <input type="text" class="api-key-input" id="apiKeyInput" placeholder="Enter Alpha Vantage API key..." autocomplete="off">
+                <button class="api-key-save" id="apiKeySave">Save</button>
+            </div>
+            <p class="api-key-hint" id="apiKeyHint">
+                Using <span>demo key</span> for ADI stock (limited).<br>
+                Get a free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>
+            </p>
+        </div>
+
+        <!-- Instructions -->
+        <p class="instructions">
+            Auto-refreshes every <span id="refreshLabel">60s</span> &nbsp;|&nbsp;
+            Click <span>Refresh Now</span> for instant update &nbsp;|&nbsp;
+            Bitcoin via <span>CoinGecko</span> &nbsp;|&nbsp;
+            ADI via <span>Alpha Vantage</span>
+        </p>
+    </div>
+
+    <script>
+        (function() {
+            // ─── DOM Elements ────────────────────────────
+            const statusDot = document.getElementById('statusDot');
+            const lastUpdatedEl = document.getElementById('lastUpdated');
+            const errorBanner = document.getElementById('errorBanner');
+            const refreshBtn = document.getElementById('refreshBtn');
+            const refreshSelector = document.getElementById('refreshSelector');
+            const refreshLabel = document.getElementById('refreshLabel');
+            const apiKeyToggle = document.getElementById('apiKeyToggle');
+            const apiKeyGroup = document.getElementById('apiKeyGroup');
+            const apiKeyInput = document.getElementById('apiKeyInput');
+            const apiKeySave = document.getElementById('apiKeySave');
+            const apiKeyHint = document.getElementById('apiKeyHint');
+
+            const cardBTC = document.getElementById('cardBTC');
+            const cardADI = document.getElementById('cardADI');
+            const priceBTC = document.getElementById('priceBTC');
+            const priceADI = document.getElementById('priceADI');
+            const changeBTC = document.getElementById('changeBTC');
+            const changeADI = document.getElementById('changeADI');
+            const mcapBTC = document.getElementById('mcapBTC');
+            const openBTC = document.getElementById('openBTC');
+            const volADI = document.getElementById('volADI');
+            const rangeADI = document.getElementById('rangeADI');
+            const chartBTC = document.getElementById('chartBTC');
+            const chartADI = document.getElementById('chartADI');
+
+            // ─── State ───────────────────────────────────
+            let refreshInterval = 60; // seconds
+            let intervalId = null;
+            let apiKey = '';
+            let btcHistory = []; // { price, timestamp }
+            let adiHistory = [];
+            let previousBTC = null;
+            let previousADI = null;
+            let isFetching = false;
+            let cardBTCTimeout = null;
+            let cardADITimeout = null;
+            const MAX_HISTORY = 60;
+
+            // ─── API Key Management ─────────────────────
+            function loadApiKey() {
+                try {
+                    apiKey = localStorage.getItem('priceTrackerApiKey') || '';
+                } catch (_) {
+                    apiKey = '';
+                }
+                apiKeyInput.value = apiKey;
+                if (apiKey) {
+                    apiKeyHint.innerHTML = 'Using your <span>Alpha Vantage API key</span>.';
+                }
+            }
+
+            function saveApiKey(key) {
+                apiKey = key.trim();
+                try {
+                    localStorage.setItem('priceTrackerApiKey', apiKey);
+                } catch (_) {}
+                if (apiKey) {
+                    apiKeyHint.innerHTML = 'Using your <span>Alpha Vantage API key</span>.';
+                } else {
+                    apiKeyHint.innerHTML = 'Using <span>demo key</span> for ADI stock (limited).<br>Get a free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>';
+                }
+            }
+
+            apiKeySave.addEventListener('click', () => {
+                saveApiKey(apiKeyInput.value);
+                fetchAll();
+            });
+
+            apiKeyInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    saveApiKey(apiKeyInput.value);
+                    fetchAll();
+                }
+            });
+
+            apiKeyToggle.addEventListener('click', () => {
+                apiKeyGroup.classList.toggle('visible');
+            });
+
+            // ─── Fetch Functions ────────────────────────
+            async function fetchBTC() {
+                try {
+                    const resp = await fetch(
+                        'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=false'
+                    );
+                    if (!resp.ok) throw new Error(`CoinGecko: ${resp.status}`);
+                    const data = await resp.json();
+                    const btc = data.bitcoin;
+                    return {
+                        price: btc.usd,
+                        change24h: btc.usd_24h_change || 0,
+                        marketCap: btc.usd_market_cap || null
+                    };
+                } catch (err) {
+                    console.error('BTC fetch error:', err);
+                    return null;
+                }
+            }
+
+            async function fetchADI() {
+                const key = apiKey || 'demo';
+                try {
+                    const resp = await fetch(
+                        `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=ADI&apikey=${key}`
+                    );
+                    if (!resp.ok) throw new Error(`Alpha Vantage: ${resp.status}`);
+                    const data = await resp.json();
+
+                    // Check for rate limit / error (AV uses Note, Information, or Error Message)
+                    if (data.Note || data.Information || data['Error Message']) {
+                        throw new Error(data.Note || data.Information || data['Error Message']);
+                    }
+
+                    const quote = data['Global Quote'];
+                    if (!quote || !quote['05. price']) {
+                        throw new Error('No quote data returned');
+                    }
+
+                    return {
+                        price: parseFloat(quote['05. price']),
+                        change: parseFloat(quote['09. change']) || 0,
+                        changePercent: quote['10. change percent'] || '0%',
+                        open: parseFloat(quote['02. open']),
+                        high: parseFloat(quote['03. high']),
+                        low: parseFloat(quote['04. low']),
+                        volume: parseInt(quote['06. volume']) || 0
+                    };
+                } catch (err) {
+                    console.error('ADI fetch error:', err);
+                    return null;
+                }
+            }
+
+            // ─── Update UI ──────────────────────────────
+            function formatPrice(value) {
+                if (value == null) return '—';
+                return value.toLocaleString('en-US', {
+                    style: 'currency',
+                    currency: 'USD',
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                });
+            }
+
+            function formatCompact(value) {
+                if (value == null) return '—';
+                if (value >= 1e12) return '$' + (value / 1e12).toFixed(1) + 'T';
+                if (value >= 1e9) return '$' + (value / 1e9).toFixed(1) + 'B';
+                if (value >= 1e6) return '$' + (value / 1e6).toFixed(1) + 'M';
+                if (value >= 1e3) return '$' + (value / 1e3).toFixed(1) + 'K';
+                return '$' + value.toFixed(2);
+            }
+
+            function formatVolume(value) {
+                if (value == null || value === 0) return '—';
+                if (value >= 1e6) return (value / 1e6).toFixed(1) + 'M';
+                if (value >= 1e3) return (value / 1e3).toFixed(1) + 'K';
+                return value.toString();
+            }
+
+            function applyFlash(el, newPrice, prevPrice) {
+                if (prevPrice == null || newPrice == null) return;
+                el.classList.remove('flash-up', 'flash-down');
+                void el.offsetWidth; // reflow
+                if (newPrice > prevPrice) {
+                    el.classList.add('flash-up');
+                } else if (newPrice < prevPrice) {
+                    el.classList.add('flash-down');
+                }
+            }
+
+            function updateBTCUI(data) {
+                if (!data) {
+                    priceBTC.textContent = 'Error';
+                    changeBTC.textContent = 'Failed to load';
+                    changeBTC.className = 'price-change change-neutral';
+                    cardBTC.classList.remove('price-up', 'price-down');
+                    return;
+                }
+
+                const prev = previousBTC;
+                previousBTC = data.price;
+
+                applyFlash(priceBTC, data.price, prev);
+                priceBTC.textContent = formatPrice(data.price);
+
+                // Price changed since last poll
+                if (prev != null && data.price !== prev) {
+                    if (data.price > prev) {
+                        cardBTC.classList.add('price-up');
+                        cardBTC.classList.remove('price-down');
+                    } else {
+                        cardBTC.classList.add('price-down');
+                        cardBTC.classList.remove('price-up');
+                    }
+                    if (cardBTCTimeout) clearTimeout(cardBTCTimeout);
+                    cardBTCTimeout = setTimeout(() => {
+                        cardBTC.classList.remove('price-up', 'price-down');
+                        cardBTCTimeout = null;
+                    }, 3000);
+                }
+
+                // 24h change
+                const changeVal = data.change24h;
+                const isUp = changeVal >= 0;
+                changeBTC.innerHTML = `<span class="change-arrow">${isUp ? '▲' : '▼'}</span> ${Math.abs(changeVal).toFixed(2)}% (24h)`;
+                changeBTC.className = 'price-change ' + (isUp ? 'change-up' : changeVal < 0 ? 'change-down' : 'change-neutral');
+
+                // Details
+                mcapBTC.textContent = formatCompact(data.marketCap);
+
+                // 24h open derived from current price and 24h change
+                if (data.change24h != null) {
+                    const openPrice = data.price / (1 + data.change24h / 100);
+                    openBTC.textContent = formatPrice(openPrice);
+                }
+
+                // History
+                btcHistory.push({ price: data.price, timestamp: Date.now() });
+                if (btcHistory.length > MAX_HISTORY) btcHistory.shift();
+
+                drawMiniChart(chartBTC, btcHistory, '#f7931a');
+            }
+
+            function updateADIUI(data) {
+                if (!data) {
+                    priceADI.textContent = 'Error';
+                    changeADI.textContent = 'Failed to load';
+                    changeADI.className = 'price-change change-neutral';
+                    cardADI.classList.remove('price-up', 'price-down');
+                    return;
+                }
+
+                const prev = previousADI;
+                previousADI = data.price;
+
+                applyFlash(priceADI, data.price, prev);
+                priceADI.textContent = formatPrice(data.price);
+
+                // Price changed since last poll
+                if (prev != null && data.price !== prev) {
+                    if (data.price > prev) {
+                        cardADI.classList.add('price-up');
+                        cardADI.classList.remove('price-down');
+                    } else {
+                        cardADI.classList.add('price-down');
+                        cardADI.classList.remove('price-up');
+                    }
+                    if (cardADITimeout) clearTimeout(cardADITimeout);
+                    cardADITimeout = setTimeout(() => {
+                        cardADI.classList.remove('price-up', 'price-down');
+                        cardADITimeout = null;
+                    }, 3000);
+                }
+
+                // Change
+                const isUp = data.change >= 0;
+                const changePct = data.changePercent.replace('%', '');
+                changeADI.innerHTML = `<span class="change-arrow">${isUp ? '▲' : '▼'}</span> ${formatPrice(Math.abs(data.change))} (${changePct}%)`;
+                changeADI.className = 'price-change ' + (isUp ? 'change-up' : data.change < 0 ? 'change-down' : 'change-neutral');
+
+                // Volume
+                volADI.textContent = formatVolume(data.volume);
+
+                // Day range
+                if (data.low && data.high) {
+                    rangeADI.textContent = `$${data.low.toFixed(2)} – $${data.high.toFixed(2)}`;
+                } else {
+                    rangeADI.textContent = '—';
+                }
+
+                // History
+                adiHistory.push({ price: data.price, timestamp: Date.now() });
+                if (adiHistory.length > MAX_HISTORY) adiHistory.shift();
+
+                drawMiniChart(chartADI, adiHistory, '#0077ff');
+            }
+
+            // ─── Mini Chart ─────────────────────────────
+            function drawMiniChart(canvas, history, color) {
+                if (!canvas || history.length < 2) return;
+
+                const ctx = canvas.getContext('2d');
+                const rect = canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+
+                const w = rect.width;
+                const h = rect.height;
+                const padding = 2;
+
+                ctx.clearRect(0, 0, w, h);
+
+                const prices = history.map(p => p.price);
+                const min = Math.min(...prices);
+                const max = Math.max(...prices);
+                const range = max - min || 1;
+
+                // Draw fill
+                ctx.beginPath();
+                const x0 = padding;
+                const y0 = h - padding - ((prices[0] - min) / range) * (h - padding * 2);
+                ctx.moveTo(x0, h - padding);
+                ctx.lineTo(x0, y0);
+
+                for (let i = 1; i < prices.length; i++) {
+                    const x = padding + (i / (prices.length - 1)) * (w - padding * 2);
+                    const y = h - padding - ((prices[i] - min) / range) * (h - padding * 2);
+                    ctx.lineTo(x, y);
+                }
+
+                ctx.lineTo(w - padding, h - padding);
+                ctx.closePath();
+
+                const grad = ctx.createLinearGradient(0, 0, 0, h);
+                grad.addColorStop(0, color + '33');
+                grad.addColorStop(1, color + '05');
+                ctx.fillStyle = grad;
+                ctx.fill();
+
+                // Draw line
+                ctx.beginPath();
+                const startY = h - padding - ((prices[0] - min) / range) * (h - padding * 2);
+                ctx.moveTo(x0, startY);
+
+                for (let i = 1; i < prices.length; i++) {
+                    const x = padding + (i / (prices.length - 1)) * (w - padding * 2);
+                    const y = h - padding - ((prices[i] - min) / range) * (h - padding * 2);
+                    ctx.lineTo(x, y);
+                }
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+            }
+
+            // ─── Resize handler for charts ──────────────
+            window.addEventListener('resize', () => {
+                drawMiniChart(chartBTC, btcHistory, '#f7931a');
+                drawMiniChart(chartADI, adiHistory, '#0077ff');
+            });
+
+            // ─── Error Handling ─────────────────────────
+            function showError(msg) {
+                errorBanner.textContent = msg;
+                errorBanner.classList.add('visible');
+                statusDot.classList.add('error');
+                statusDot.classList.remove('loading');
+                setTimeout(() => {
+                    errorBanner.classList.remove('visible');
+                }, 8000);
+            }
+
+            function clearError() {
+                errorBanner.classList.remove('visible');
+                statusDot.classList.remove('error', 'loading');
+            }
+
+            // ─── Main Fetch ─────────────────────────────
+            async function fetchAll() {
+                if (isFetching) return;
+                isFetching = true;
+                refreshBtn.disabled = true;
+                statusDot.classList.add('loading');
+                statusDot.classList.remove('error');
+
+                const [btcData, adiData] = await Promise.all([
+                    fetchBTC(),
+                    fetchADI()
+                ]);
+
+                let errors = [];
+
+                if (btcData) {
+                    updateBTCUI(btcData);
+                } else {
+                    errors.push('Bitcoin: Failed to fetch from CoinGecko');
+                }
+
+                if (adiData) {
+                    updateADIUI(adiData);
+                } else {
+                    const keyLabel = apiKey ? 'your API key' : 'demo key';
+                    errors.push(`ADI: Failed to fetch (using ${keyLabel}). The API may be rate-limited.`);
+                }
+
+                if (errors.length > 0) {
+                    showError(errors.join(' | '));
+                } else {
+                    clearError();
+                }
+
+                // Update timestamp
+                const now = new Date();
+                lastUpdatedEl.textContent = 'Updated ' + now.toLocaleTimeString();
+                statusDot.classList.remove('loading');
+
+                refreshBtn.disabled = false;
+                isFetching = false;
+            }
+
+            // ─── Refresh Timer ─────────────────────────
+            function startInterval() {
+                stopInterval();
+                if (refreshInterval > 0) {
+                    intervalId = setInterval(fetchAll, refreshInterval * 1000);
+                }
+                refreshLabel.textContent = refreshInterval > 0 ? refreshInterval + 's' : 'manual';
+            }
+
+            function stopInterval() {
+                if (intervalId) {
+                    clearInterval(intervalId);
+                    intervalId = null;
+                }
+            }
+
+            function setIntervalValue(seconds) {
+                refreshInterval = seconds;
+                startInterval();
+
+                // Update active button
+                document.querySelectorAll('.refresh-btn').forEach(b => {
+                    b.classList.toggle('active', parseInt(b.dataset.interval) === seconds);
+                });
+            }
+
+            // ─── Event Listeners ────────────────────────
+            refreshBtn.addEventListener('click', () => {
+                fetchAll();
+            });
+
+            refreshSelector.addEventListener('click', (e) => {
+                if (e.target.classList.contains('refresh-btn')) {
+                    const interval = parseInt(e.target.dataset.interval);
+                    setIntervalValue(interval);
+                }
+            });
+
+            // Keyboard shortcut: R to refresh
+            document.addEventListener('keydown', (e) => {
+                if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && document.activeElement === document.body) {
+                    fetchAll();
+                }
+            });
+
+            // ─── Boot ───────────────────────────────────
+            loadApiKey();
+            if (apiKey) {
+                apiKeyGroup.classList.add('visible');
+            }
+            setIntervalValue(refreshInterval);
+            fetchAll();
+
+            // Use ResizeObserver to draw charts once canvas dimensions are ready
+            const chartObserver = new ResizeObserver(() => {
+                if (chartBTC.getBoundingClientRect().width > 0) {
+                    drawMiniChart(chartBTC, btcHistory, '#f7931a');
+                    drawMiniChart(chartADI, adiHistory, '#0077ff');
+                }
+            });
+            chartObserver.observe(chartBTC);
+            chartObserver.observe(chartADI);
+        })();
+    </script>
+</body>
+</html>
